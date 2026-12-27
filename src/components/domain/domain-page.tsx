@@ -7,7 +7,7 @@ import { TaskList } from "@/components/tasks/task-list";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog, Modal } from "@/components/ui/modal";
 import { Panel } from "@/components/ui/panel";
-import { GoalsBoard } from "@/components/goals/goals-board";
+import { GoalsWorkspace } from "@/components/goals/goals-workspace";
 import { domainPage, LANGUAGE_NAMES } from "@/lib/data/domains";
 import { sortTasks } from "@/lib/data/time";
 import type { CalendarEvent, DomainId, Task } from "@/lib/data/types";
@@ -63,11 +63,7 @@ export function DomainPage({ domain }: { domain: Exclude<DomainId, "personal"> }
         </div>
       ) : null}
 
-      {domain === "goals" ? (
-        <div className="mt-6">
-          <GoalsBoard />
-        </div>
-      ) : null}
+      {domain === "goals" ? <GoalsWorkspace /> : null}
 
       <div className="mt-6 grid gap-4 lg:grid-cols-2">
         <Panel

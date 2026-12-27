@@ -13,7 +13,8 @@ A local-first workspace for study, training and the rest of the day. Data lives 
 | `npm test` | Unit tests (`scripts/**/*.test.mjs` + typed data/auth tests) |
 | `npm run test:safety` | Stage 3.0 data-safety browser tests (Playwright + Chromium; set `CHROMIUM_PATH` if no bundled browser) |
 | `npm run test:stage31` | Stage 3.1 database, backup and recovery browser tests |
-| `npm run test:browser` | Both browser suites |
+| `npm run test:stage32` | Stage 3.2 Goals module browser tests |
+| `npm run test:browser` | All browser suites (Stage 3.0, 3.1 and 3.2), one suite at a time |
 
 ## Configuration
 
@@ -32,7 +33,7 @@ Grok builder tooling (the PWA/install-page/OG-head injector, `scripts/grok-pwa-*
 Two IndexedDB databases, one schema for every module:
 
 - **`project-2027`** — the core database. Still **version 1** with its original stores `tasks`, `events`, `meta`. Nothing in Stage 3.1 changes, clears or re-creates it.
-- **`project-2027-modules`** — version 1, stores `records`, `links`, `meta`. Shared by all eight future modules (`academics`, `career`, `projects`, `swimming`, `fitness`, `faith`, `languages`, `goals`); no module's own record types are implemented yet.
+- **`project-2027-modules`** — version 1, stores `records`, `links`, `meta`. Shared by all eight modules (`academics`, `career`, `projects`, `swimming`, `fitness`, `faith`, `languages`, `goals`). The Goals module (Stage 3.2) is the first module with its own record type: `module: "goals"`, `kind: "goal"`.
 - **`project-2027-recovery`** — version 1, store `journal` (pending multi-database operations).
 - **`project-2027-safety`** — unchanged snapshot store (`first-run`, `before-replace:*`, `before-import:*`; unique keys, never overwritten).
 
@@ -86,10 +87,42 @@ Each store entry is `{ "key": …, "value": … }` — the stored row exactly as
 - **Raw backup restore / safety snapshot restore** use the same journaled flow and refuse to overwrite unreadable records that the copy does not contain.
 - **Size limits**: the old 2,000,000-character cap is gone. Defaults are 256 MB and 200,000 records; `configureImportLimits({ maxBytes, maxRecords })` changes them and errors state the limit that was hit.
 
+## Goals module (Stage 3.2)
+
+Goals live in `project-2027-modules` as module records (`module: "goals"`, `kind: "goal"`) built on the Stage 3.1 repository and schemas. Each record keeps its title on the envelope and its goal fields in `data`:
+
+```json
+{
+  "id": "goal-…", "module": "goals", "kind": "goal", "title": "…",
+  "createdAt": "…", "updatedAt": "…", "deletedAt": null, "archivedAt": null,
+  "version": 1, "schemaVersion": 1,
+  "data": {
+    "description": "", "category": "academics | career | swimming | fitness | faith | personal",
+    "priority": "low | medium | high",
+    "status": "not_started | in_progress | completed | on_hold",
+    "startDate": "YYYY-MM-DD | null", "targetDate": "YYYY-MM-DD | null",
+    "progress": 0,
+    "milestones": [{ "id": "ms-…", "title": "…", "done": false, "completedAt": null, "createdAt": "…" }],
+    "notes": [{ "id": "note-…", "text": "…", "createdAt": "…", "updatedAt": "…" }],
+    "legacy": null
+  }
+}
+```
+
+- **Validation**: titles 1–140 characters, descriptions up to 4,000, categories/priorities/statuses from the enums above, real calendar dates with the target date not before the start date, progress a whole number 0–100, unique milestone and note ids, duplicate record ids refused with `ConflictError`. `effectiveGoalProgress` follows completed milestones when a goal has milestones and the manual `progress` otherwise.
+- **Writes**: `repository.ts` compare-and-set on `version` runs inside the write transaction, so a stale tab gets `ConflictError` and the newer goal is kept; every update bumps `version` and `updatedAt`. Archive (`archivedAt`), restore and soft delete (`deletedAt`) leave rows in storage. Unreadable goal rows raise `UnreadableRecordError` and are never overwritten.
+- **Linking**: `linkGoal(goalId, { kind: "task" | "event" | "goal" | "record", id })` writes a modules link (`relation` `tracks` / `scheduled` / `supports` / `related`) through the Stage 3.1 link store, so goals connect to core tasks/events and other module records. `unlinkGoal` soft-deletes the link.
+- **Legacy goals**: existing goals stay in the core `goals` meta row, untouched. `migrateLegacyGoals()` copies every readable legacy goal into a module goal with a deterministic id (`goal-legacy-<legacy id>`) and keeps the original in `data.legacy`; progress is `current / target`, the area becomes the category and the count picks the status. It is safe to run on every load: a legacy goal that already has a copy (active, archived or soft-deleted) is skipped, unreadable entries are skipped untouched, and the mapping is stored in modules meta (`goals.legacyMigration`). A copy whose legacy entry is gone (v2 replace, remove sample data) is soft-deleted, never hard removed. A v1 import keeps stored legacy goals as before.
+- **Store**: `goals-store.ts` exposes `useGoals` (goals, links, invalidCount, migration summary) with hydrate/refresh and actions; it listens to the workspace and goals broadcast channels so other tabs and backup restores refresh the list. A conflicting write reports the conflict and reloads the latest goal.
+
+Source files: `src/lib/data/goals-schema.ts` (schemas, validation, progress, views, sorting, summary, legacy mapping), `goals-repository.ts`, `goals-migrate.ts`, `goals-store.ts`; UI in `src/components/goals/` (`goals-workspace.tsx`, `goal-card.tsx`, `goal-detail.tsx`, `goal-form.tsx`, `goal-badges.tsx`, `goal-format.ts`), the `/goals` page (inside `DomainPage`) and the Command Centre `GoalsOverview`.
+
 ## Tests
 
 - `tests/data-safety.browser.test.mjs` — Stage 3.0 protections (14 tests): loading without the safety database, snapshot separation, bulk-operation guards, unreadable-record reporting, two-tab record merging, screens on a phone viewport.
 - `tests/stage-3_1.browser.test.mjs` — Stage 3.1 (15 tests): separate modules database, repository CRUD/archive/restore/soft-delete/links, cross-tab conflicts, exact version 3 round trip with invalid records, preview/merge/replace semantics, raw and snapshot restoration, interrupted import, rollback on failed write, large backup, Grok removal, existing screens.
+- `tests/stage-3_2.browser.test.mjs` — Stage 3.2 (14 tests): goals module records and validation, milestone progress and notes, archive/restore/soft delete, legacy goal copy migration and idempotency, v1/v2 restore compatibility, goal links, cross-tab conflicts, unreadable goal records, the Goals UI (create/edit/search/filter/sort, detail, milestones, notes, links, status, views, archive/restore/delete, empty states, phone layout) and the backup v3 round trip.
+- `src/lib/data/goals.test.ts` — unit tests for goal validation, progress rules, filtering/sorting, summary statistics and legacy mapping.
 - `scripts/grok-retirement.test.mjs` — verifies the app-env flags and that retired Grok files/references are gone.
 
 Browser tests use invented data and a new isolated Chromium profile per test.

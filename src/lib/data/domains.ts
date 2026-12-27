@@ -64,7 +64,7 @@ export const DOMAIN_PAGES: DomainPage[] = [
     id: "goals",
     label: "Goals",
     path: "/goals",
-    blurb: "Counted goals you can update on this device. Tasks that move a goal stay on the list below.",
+    blurb: "Goals with milestones, dates and progress live here. Tasks that move a goal stay on the list below.",
   },
 ];
 

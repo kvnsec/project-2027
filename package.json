@@ -16,12 +16,13 @@
     "preview:stop": "node scripts/preview.mjs stop",
     "typecheck": "tsc --noEmit",
     "check:auth": "node scripts/check-auth-invariant.mjs",
-    "test": "node --test 'scripts/**/*.test.mjs' && node --experimental-strip-types --test src/lib/app-data/app-data.test.ts src/lib/app-data/readiness-schedule.test.ts src/lib/auth/gate-identity.test.ts src/lib/auth/sign-in-gate.test.ts src/lib/preview-path-prefix.test.ts src/lib/data/diff.test.ts src/lib/data/day-plan.test.ts",
+    "test": "node --test 'scripts/**/*.test.mjs' && node --experimental-strip-types --test src/lib/app-data/app-data.test.ts src/lib/app-data/readiness-schedule.test.ts src/lib/auth/gate-identity.test.ts src/lib/auth/sign-in-gate.test.ts src/lib/preview-path-prefix.test.ts src/lib/data/diff.test.ts src/lib/data/day-plan.test.ts src/lib/data/goals.test.ts",
     "lint": "eslint .",
     "format": "prettier --write .",
     "test:safety": "node --test --test-force-exit tests/data-safety.browser.test.mjs",
     "test:stage31": "node --test --test-force-exit tests/stage-3_1.browser.test.mjs",
-    "test:browser": "node --test --test-force-exit tests/data-safety.browser.test.mjs tests/stage-3_1.browser.test.mjs"
+    "test:browser": "node --test --test-force-exit --test-concurrency=1 tests/data-safety.browser.test.mjs tests/stage-3_1.browser.test.mjs tests/stage-3_2.browser.test.mjs",
+    "test:stage32": "node --test --test-force-exit tests/stage-3_2.browser.test.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.5.4",
